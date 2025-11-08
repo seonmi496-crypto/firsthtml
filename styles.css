@@ -1,0 +1,6 @@
+/* styles.css - minimal custom styles to complement Tailwind */
+.card { border-radius: 12px; background: white; box-shadow: 0 8px 20px rgba(2,6,23,0.06); }
+canvas { background: linear-gradient(180deg, rgba(255,255,255,0.8), rgba(250,250,250,0.8)); border-radius:8px; padding:8px; }
+body.dark { background:#0b1220; color:#e6eef8; }
+body.dark .card { background:#071126; box-shadow: 0 6px 18px rgba(2,6,23,0.6); }
+body.dark table thead { background: #081127; color:#9fb3d9; }

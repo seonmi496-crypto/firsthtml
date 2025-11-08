@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>품질 대시보드 — 불량 데이터 분석</title>
+  <!-- Tailwind Play CDN for quick styling without build step -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            primary: '#1e3a8a', /* navy blue */
+            accent: '#f59e0b'   /* amber */
+          }
+        }
+      }
+    }
+  </script>
+  <link rel="stylesheet" href="styles.css">
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-gray-50 text-slate-800">
+  <div class="min-h-screen flex">
+    <!-- Sidebar -->
+    <aside class="w-72 bg-white shadow-md p-6 hidden md:block">
+      <div class="mb-6">
+        <h1 class="text-xl font-semibold text-primary">품질 대시보드</h1>
+        <p class="text-sm text-slate-500 mt-1">EOL & Capacitance 분석 라인</p>
+      </div>
+      <nav class="space-y-2 text-sm">
+        <button id="menu_overview" class="w-full text-left px-3 py-2 rounded hover:bg-gray-100">대시보드</button>
+        <button id="menu_register" class="w-full text-left px-3 py-2 rounded hover:bg-gray-100">데이터 등록</button>
+        <button id="menu_analysis" class="w-full text-left px-3 py-2 rounded hover:bg-gray-100">분석 차트</button>
+        <button id="menu_table" class="w-full text-left px-3 py-2 rounded hover:bg-gray-100">데이터 테이블</button>
+        <hr class="my-3">
+        <div class="text-xs text-slate-500">Quick filters</div>
+        <div class="mt-2 space-y-2">
+          <button id="filter7" class="w-full text-left px-3 py-2 rounded bg-primary text-white text-xs">최근 7일</button>
+          <button id="filter30" class="w-full text-left px-3 py-2 rounded bg-slate-100 text-xs">최근 30일</button>
+        </div>
+      </nav>
+      <div class="mt-6 text-xs text-slate-400">제작: 과제용 — Tailwind + Chart.js</div>
+    </aside>
+
+    <!-- Main content -->
+    <main class="flex-1 p-6">
+      <!-- Header -->
+      <header class="flex items-center justify-between mb-6">
+        <div>
+          <h2 class="text-2xl font-semibold">라인 불량 분석 대시보드</h2>
+          <p class="text-sm text-slate-500">차종별·불량유형별 통계 및 조치 이력 관리</p>
+        </div>
+        <div class="flex items-center gap-4">
+          <div class="text-sm text-slate-600">사용자: <strong>품질팀</strong></div>
+          <button id="darkToggle" class="px-3 py-2 bg-slate-100 rounded text-sm">다크모드</button>
+        </div>
+      </header>
+
+      <!-- Content sections (grid) -->
+      <section id="overview" class="space-y-6">
+        <!-- KPI cards -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="card p-4">
+            <div class="text-sm text-slate-500">총 불량 건수</div>
+            <div id="kpi_total" class="text-2xl font-bold mt-2">0</div>
+            <div class="text-xs text-slate-400 mt-1">기간: <span id="kpi_range">전체</span></div>
+          </div>
+          <div class="card p-4">
+            <div class="text-sm text-slate-500">Capacitance</div>
+            <div id="kpi_cap" class="text-2xl font-bold mt-2">0</div>
+            <div class="text-xs text-slate-400 mt-1">비율: <span id="kpi_cap_pct">-</span></div>
+          </div>
+          <div class="card p-4">
+            <div class="text-sm text-slate-500">EOL</div>
+            <div id="kpi_eol" class="text-2xl font-bold mt-2">0</div>
+            <div class="text-xs text-slate-400 mt-1">비율: <span id="kpi_eol_pct">-</span></div>
+          </div>
+          <div class="card p-4">
+            <div class="text-sm text-slate-500">재투입 합격률</div>
+            <div id="kpi_pass" class="text-2xl font-bold mt-2">-</div>
+            <div class="text-xs text-slate-400 mt-1">재작업 대상 대비</div>
+          </div>
+        </div>
+
+        <!-- Charts -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div class="card p-4">
+            <h3 class="text-sm font-medium text-slate-600 mb-3">불량유형 비율</h3>
+            <canvas id="chartType" class="w-full" height="220"></canvas>
+          </div>
+          <div class="card p-4 lg:col-span-2">
+            <h3 class="text-sm font-medium text-slate-600 mb-3">원인별 Top</h3>
+            <canvas id="chartCause" class="w-full" height="220"></canvas>
+          </div>
+        </div>
+
+        <div class="card p-4">
+          <h3 class="text-sm font-medium text-slate-600 mb-3">일별 불량 추이</h3>
+          <canvas id="chartTrend" class="w-full" height="120"></canvas>
+        </div>
+      </section>
+
+      <!-- Register section -->
+      <section id="register" class="hidden space-y-6">
+        <div class="card p-6">
+          <h3 class="text-lg font-medium mb-4">데이터 등록</h3>
+          <form id="dataForm" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label class="text-sm text-slate-600">분석일자</label>
+              <input id="analysis_date" type="date" class="mt-1 w-full rounded border-gray-200" required />
+            </div>
+            <div>
+              <label class="text-sm text-slate-600">라인 인계일자</label>
+              <input id="handover_date" type="date" class="mt-1 w-full rounded border-gray-200" />
+            </div>
+            <div>
+              <label class="text-sm text-slate-600">차종</label>
+              <input id="car_model" placeholder="예: LX3 POWER" class="mt-1 w-full rounded border-gray-200" required />
+            </div>
+            <div>
+              <label class="text-sm text-slate-600">불량유형</label>
+              <select id="defect_type" class="mt-1 w-full rounded border-gray-200" required>
+                <option value="">선택</option>
+                <option>Capacitance</option>
+                <option>EOL</option>
+              </select>
+            </div>
+            <div class="md:col-span-2">
+              <label class="text-sm text-slate-600">불량명 (코드/설명)</label>
+              <input id="defect_name" placeholder="예: 5.2.4 (OVERLOAD)" class="mt-1 w-full rounded border-gray-200" required />
+            </div>
+            <div class="md:col-span-2">
+              <label class="text-sm text-slate-600">불량원인</label>
+              <input id="defect_cause" placeholder="예: 납볼, 소자 들뜸" class="mt-1 w-full rounded border-gray-200" required />
+            </div>
+            <div class="md:col-span-2">
+              <label class="text-sm text-slate-600">조치내역</label>
+              <input id="action" placeholder="예: 납볼 제거 후 재투입" class="mt-1 w-full rounded border-gray-200" required />
+            </div>
+            <div>
+              <label class="text-sm text-slate-600">재작업 후 합격 여부</label>
+              <select id="pass_after_rework" class="mt-1 w-full rounded border-gray-200">
+                <option value="">--</option>
+                <option value="true">합격</option>
+                <option value="false">불합격</option>
+              </select>
+            </div>
+            <div class="flex items-end gap-2">
+              <button type="submit" class="px-4 py-2 bg-primary text-white rounded">등록</button>
+              <button id="resetForm" type="button" class="px-4 py-2 bg-slate-100 rounded">리셋</button>
+              <input id="csvFile" type="file" accept=".csv" class="hidden" />
+              <button id="btnCsv" type="button" class="px-4 py-2 bg-slate-100 rounded">CSV 업로드</button>
+              <button id="btnExport" type="button" class="px-4 py-2 bg-slate-50 border rounded">CSV 다운로드</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- Analysis / charts page -->
+      <section id="analysis" class="hidden space-y-6">
+        <div class="card p-4">
+          <h3 class="text-sm font-medium text-slate-600 mb-3">차트 상세 보기</h3>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="p-3 bg-white rounded shadow-sm">
+              <canvas id="chartTypeLarge" height="240"></canvas>
+            </div>
+            <div class="p-3 bg-white rounded shadow-sm">
+              <canvas id="chartCauseLarge" height="240"></canvas>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Data table -->
+      <section id="table" class="hidden space-y-6">
+        <div class="card p-4">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-sm font-medium text-slate-600">데이터 테이블</h3>
+            <div class="flex items-center gap-2">
+              <input id="searchText" placeholder="불량명, 차종 검색" class="px-3 py-2 rounded border-gray-200" />
+              <button id="btnClear" class="px-3 py-2 bg-slate-100 rounded">초기화</button>
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table id="dataTable" class="w-full text-sm">
+              <thead class="bg-gray-50 text-slate-600">
+                <tr>
+                  <th class="p-2 text-left">#</th>
+                  <th class="p-2 text-left">분석일자</th>
+                  <th class="p-2 text-left">차종</th>
+                  <th class="p-2 text-left">불량유형</th>
+                  <th class="p-2 text-left">불량명</th>
+                  <th class="p-2 text-left">원인</th>
+                  <th class="p-2 text-left">조치</th>
+                  <th class="p-2 text-left">라인인계</th>
+                  <th class="p-2 text-left">합격</th>
+                  <th class="p-2 text-left">액션</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <div class="mt-3 flex justify-between items-center">
+            <div class="text-xs text-slate-500">총 <span id="tableCount">0</span> 건</div>
+            <div>
+              <button id="btnDeleteAll" class="px-3 py-2 bg-rose-500 text-white rounded">전체 삭제</button>
+              <button id="btnExport2" class="px-3 py-2 bg-slate-100 rounded">CSV 다운로드</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <footer class="mt-6 text-xs text-slate-400">시연용: 로컬에서 index.html 열어 실행하세요. (Chart.js, Tailwind CDN 필요)</footer>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
